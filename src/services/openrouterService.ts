@@ -9,14 +9,33 @@ export type LLMResponse = {
   content: string;
 };
 
+export type OpenRouterServiceOptions = {
+  models?: string[];
+  temperature?: number;
+  reasoningEffort?: 'low' | 'medium' | 'high';
+};
+
+function extractJson(text: string): unknown {
+  const withoutFences = text.replace(/```(?:json)?/gi, '').trim();
+  const start = withoutFences.indexOf('{');
+  const end = withoutFences.lastIndexOf('}');
+  if (start === -1 || end <= start) {
+    throw new Error('No JSON object found in model response');
+  }
+  return JSON.parse(withoutFences.slice(start, end + 1));
+}
+
 export class OpenRouterService {
   private llmClient: ChatOpenAI;
 
-  constructor() {
+  constructor(options: OpenRouterServiceOptions = {}) {
+    const models = options.models ?? config.models;
+
     this.llmClient = new ChatOpenAI({
       apiKey: config.apiKey,
-      modelName: config.models[0],
-      temperature: config.temperature,
+      modelName: models[0],
+      temperature: options.temperature ?? config.temperature,
+      ...(options.reasoningEffort ? { reasoning: { effort: options.reasoningEffort } } : {}),
       configuration: {
         baseURL: 'https://openrouter.ai/api/v1',
         defaultHeaders: {
@@ -24,18 +43,16 @@ export class OpenRouterService {
           'X-Title': config.xTitle,
         },
       },
-
-      // Pass provider routing and models array to OpenRouter
       modelKwargs: {
-        models: config.models,
+        models,
         provider: config.provider,
       },
     });
   }
 
   async generateStructured<T>(
-    userPrompt: string,
     systemPrompt: string,
+    userPrompt: string,
     schema: z.ZodSchema<T>,
   ) {
     try {
@@ -54,8 +71,33 @@ export class OpenRouterService {
       const data = await agent.invoke({ messages });
       return {
         success: true,
-        data: data.structuredResponse,
+        data: data.structuredResponse as T,
       }
+    } catch (error) {
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : String(error)
+      };
+    }
+  }
+
+  async generateJson<T>(
+    systemPrompt: string,
+    userPrompt: string,
+    schema: z.ZodSchema<T>,
+  ) {
+    try {
+      const response = await this.llmClient.invoke([
+        new SystemMessage(systemPrompt),
+        new HumanMessage(userPrompt),
+      ]);
+
+      const parsed = schema.safeParse(extractJson(response.text));
+      if (!parsed.success) {
+        return { success: false, error: `Invalid JSON shape: ${parsed.error.message}` };
+      }
+
+      return { success: true, data: parsed.data };
     } catch (error) {
       return {
         success: false,

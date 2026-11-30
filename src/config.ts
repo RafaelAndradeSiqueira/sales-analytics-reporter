@@ -3,11 +3,11 @@ export const config = {
   httpReferer: '',
   xTitle: 'IA Devs - Sales Analytics Reporter',
   models: [
-    'arcee-ai/trinity-large-preview:free',
+    'nvidia/nemotron-3-ultra-550b-a55b:free',
   ],
   provider: {
     sort: {
-      by: 'throughput', // Route to model with highest throughput (fastest response)
+      by: 'throughput',
       partition: 'none',
     },
   },
@@ -19,6 +19,16 @@ export const config = {
   },
   maxCorrectionAttempts: 1,
   maxSubQuestions: 3,
+  guard: {
+    enabled: true,
+    model: 'openai/gpt-oss-safeguard-20b',
+    temperature: 0,
+    reasoningEffort: 'low' as const,
+    failMode: 'closed' as 'closed' | 'open',
+    maxQuestionLength: 500,
+  },
+  apiDebug: process.env.API_DEBUG === 'true',
+  logLevel: process.env.LOG_LEVEL ?? 'info',
 };
 
 

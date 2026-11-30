@@ -32,14 +32,12 @@ describe('Sales Analytics Reporter - E2E Tests', async () => {
             'List all available courses'
         );
 
-        console.log('List courses response:', response.body);
 
         const body = JSON.parse(response.body);
         assert.equal(response.statusCode, 200);
         assert.ok(body.answer, 'Answer should exist');
         assert.ok(Array.isArray(body.followUpQuestions), 'Should have followUpQuestions array');
 
-        // Should mention some course names from courses.json
         assert.ok(
             body.answer.includes('JavaScript') || body.answer.includes('Node.js'),
             'Answer should contain course names'
@@ -51,7 +49,6 @@ describe('Sales Analytics Reporter - E2E Tests', async () => {
             'Who bought Formação JavaScript Expert?'
         );
 
-        console.log('Students query response:', response.body);
 
         const body = JSON.parse(response.body);
         assert.equal(response.statusCode, 200);
@@ -64,7 +61,6 @@ describe('Sales Analytics Reporter - E2E Tests', async () => {
             'What is the total revenue from credit card payments?'
         );
 
-        console.log('Revenue query response:', response.body);
 
         const body = JSON.parse(response.body);
         assert.equal(response.statusCode, 200);
@@ -77,14 +73,12 @@ describe('Sales Analytics Reporter - E2E Tests', async () => {
             'Show me the revenue distribution across all courses'
         );
 
-        console.log('Distribution analysis response:', response.body);
 
         const body = JSON.parse(response.body);
         assert.equal(response.statusCode, 200);
         assert.ok(body.answer, 'Answer should exist');
         assert.ok(Array.isArray(body.followUpQuestions), 'Should have followUpQuestions array');
 
-        // Analytical response should include numbers or percentages
         assert.ok(
             body.answer.match(/\d+%|\$\d+|revenue/i),
             'Answer should contain analytical metrics'
@@ -96,7 +90,6 @@ describe('Sales Analytics Reporter - E2E Tests', async () => {
             'Which students have 100% progress in their courses?'
         );
 
-        console.log('Progress query response:', response.body);
 
         const body = JSON.parse(response.body);
         assert.equal(response.statusCode, 200);
@@ -109,7 +102,6 @@ describe('Sales Analytics Reporter - E2E Tests', async () => {
             'What are the most popular payment methods?'
         );
 
-        console.log('Payment method analysis response:', response.body);
 
         const body = JSON.parse(response.body);
         assert.equal(response.statusCode, 200);
@@ -122,7 +114,6 @@ describe('Sales Analytics Reporter - E2E Tests', async () => {
             'Are there students with progress in a course they never bought?'
         );
 
-        console.log('Edge case query response:', response.body);
 
         const body = JSON.parse(response.body);
         assert.equal(response.statusCode, 200);
@@ -134,11 +125,9 @@ describe('Sales Analytics Reporter - E2E Tests', async () => {
             'What is the weather today?'
         );
 
-        console.log('Invalid question response:', response.body);
 
         const body = JSON.parse(response.body);
         assert.equal(response.statusCode, 200);
-        // Should either have an error or a message saying no results found
         assert.ok(
             body.error || body.answer,
             'Should have either error or answer'
@@ -150,7 +139,6 @@ describe('Sales Analytics Reporter - E2E Tests', async () => {
             'Which students bought a course but never started it?'
         );
 
-        console.log('Students without progress response:', response.body);
 
         const body = JSON.parse(response.body);
         assert.equal(response.statusCode, 200);
@@ -163,14 +151,12 @@ describe('Sales Analytics Reporter - E2E Tests', async () => {
             'Show me the top performing courses'
         );
 
-        console.log('Follow-up questions test response:', response.body);
 
         const body = JSON.parse(response.body);
         assert.equal(response.statusCode, 200);
         assert.ok(body.answer, 'Answer should exist');
         assert.ok(Array.isArray(body.followUpQuestions), 'Should have followUpQuestions array');
 
-        // Should suggest at least 2 follow-up questions
         assert.ok(
             body.followUpQuestions.length >= 2,
             'Should provide at least 2 follow-up questions'

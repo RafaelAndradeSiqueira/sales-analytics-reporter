@@ -18,38 +18,36 @@ import { createCypherCorrectionNode } from './nodes/cypherCorrectionNode.ts';
 import { createQueryPlannerNode } from './nodes/queryPlannerNode.ts';
 import { createAnalyticalResponseNode } from './nodes/analyticalResponseNode.ts';
 import { createExtractQuestionNode } from './nodes/extractQuestionNode.ts';
+import { createGuardNode } from './nodes/guardNode.ts';
 
 const SalesStateAnnotation = z.object({
-  // Input
-    messages: withLangGraph(
-      z.custom<BaseMessage[]>(),
-      MessagesZodMeta),
+  messages: withLangGraph(
+    z.custom<BaseMessage[]>(),
+    MessagesZodMeta),
   question: z.string().optional(),
 
-  // Cypher generation
+  guardBlocked: z.boolean().optional(),
+  guardCategory: z.string().optional(),
+  guardReason: z.string().optional(),
+
   query: z.string().optional(),
   originalQuery: z.string().optional(),
 
-  // Query execution
   dbResults: z.array(z.any()).optional(),
 
-  // Self-correction
   correctionAttempts: z.number().optional(),
   validationError: z.string().optional(),
   needsCorrection: z.boolean().optional(),
 
-  // Multi-step decomposition
   isMultiStep: z.boolean().optional(),
   subQuestions: z.array(z.string()).optional(),
   currentStep: z.number().optional(),
   subQueries: z.array(z.string()).optional(),
   subResults: z.array(z.array(z.any())).optional(),
 
-  // Response generation
   answer: z.string().optional(),
   followUpQuestions: z.array(z.string()).optional(),
 
-  // Error handling
   error: z.string().optional(),
 });
 
@@ -57,12 +55,14 @@ export type GraphState = z.infer<typeof SalesStateAnnotation>;
 
 export function buildSalesGraph(
   llmClient: OpenRouterService,
-  neo4jService: Neo4jService
+  neo4jService: Neo4jService,
+  guardClient: OpenRouterService,
 ) {
   const workflow = new StateGraph({
     stateSchema: SalesStateAnnotation,
   })
     .addNode('extractQuestion', createExtractQuestionNode())
+    .addNode('guard', createGuardNode(guardClient))
     .addNode('queryPlanner', createQueryPlannerNode(llmClient))
     .addNode('cypherGenerator', createCypherGeneratorNode(llmClient, neo4jService))
     .addNode('cypherExecutor', createCypherExecutorNode(neo4jService))
@@ -73,6 +73,11 @@ export function buildSalesGraph(
 
     .addConditionalEdges('extractQuestion', (state: GraphState) => {
       if (state.error) return END;
+      return 'guard';
+    })
+
+    .addConditionalEdges('guard', (state: GraphState) => {
+      if (state.guardBlocked) return END;
       return 'queryPlanner';
     })
 

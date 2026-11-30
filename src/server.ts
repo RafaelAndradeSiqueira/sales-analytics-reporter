@@ -1,18 +1,19 @@
 import { buildSalesQAGraph } from './graph/factory.ts';
 import Fastify from 'fastify';
 import { HumanMessage } from '@langchain/core/messages';
+import { config } from './config.ts';
 
 export const createServer = () => {
     const app = Fastify({
-        logger: false
+        logger: { level: config.logLevel },
     });
     const { graph, neo4jService } = buildSalesQAGraph();
+
     app.addHook('onClose', async () => {
         try {
             await neo4jService.close();
         } catch (error) {
-            console.error('Error closing Neo4j connection:', error instanceof Error ? error.message : error);
-            process.exit(1);
+            app.log.error({ err: error }, 'Failed to close Neo4j connection');
         }
     });
 
@@ -22,7 +23,7 @@ export const createServer = () => {
                 type: 'object',
                 required: ['question'],
                 properties: {
-                    question: { type: 'string', minLength: 3 },
+                    question: { type: 'string', minLength: 3, maxLength: config.guard.maxQuestionLength },
                 },
             }
         }
@@ -32,37 +33,43 @@ export const createServer = () => {
                 question: string;
             };
 
-            console.log('\n' + '═'.repeat(60));
-            console.log(`📊 Sales Analytics: "${question}"`);
-            console.log('═'.repeat(60));
-
             const startTime = Date.now();
             const response = await graph.invoke({
                 messages: [new HumanMessage(question)]
             });
+            const durationMs = Date.now() - startTime;
 
-            const processingTimeMs = Date.now() - startTime;
+            if (response.guardCategory && response.guardCategory !== 'ALLOWED') {
+                request.log.warn(
+                    { guardCategory: response.guardCategory, guardReason: response.guardReason },
+                    'Question not allowed by guard',
+                );
+            }
 
-            console.log('\n' + '═'.repeat(60));
-            console.log(`✅ Analysis completed in ${processingTimeMs}ms`);
-            console.log(`💬 Answer: ${response.answer?.substring(0, 100)}${(response?.answer?.length || 0) > 100 ? '...' : ''}`);
-            console.log(`❓ Follow-ups: ${response.followUpQuestions?.length || 0} suggested`);
-            console.log('═'.repeat(60) + '\n');
+            if (response.error) {
+                request.log.error({ graphError: response.error, query: response.query }, 'Sales graph error');
+            }
+
+            request.log.info(
+                { durationMs, blocked: response.guardBlocked ?? false, isMultiStep: response.isMultiStep ?? false },
+                'Sales question processed',
+            );
 
             return {
                 answer: response.answer || 'No answer generated',
                 followUpQuestions: response.followUpQuestions || [],
-                query: response.query,
-                error: response.error,
+                blocked: response.guardBlocked ?? false,
+                ...(config.apiDebug
+                    ? { query: response.query, error: response.error }
+                    : { error: response.error ? 'Could not process this question' : undefined }),
             };
         } catch (error) {
-            console.error('Error processing sales query', error);
+            request.log.error({ err: error }, 'Unhandled error processing sales question');
             return reply.status(500).send({
-                error: error instanceof Error ? error.message : 'Unknown error',
+                error: config.apiDebug && error instanceof Error ? error.message : 'Internal server error',
             });
         }
     });
-
 
     return app;
 };

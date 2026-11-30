@@ -34,32 +34,25 @@ function generateTestData() {
 
 export async function seedDatabase() {
     const neo4jService = new Neo4jService();
-    console.log("🧹 Clearing database...");
     await neo4jService.clearDatabase();
-    console.log("✅ Database cleared!");
 
     const { students, salesRecords, progressRecords } = generateTestData();
 
-    // Insert courses using raw Cypher (simpler for UNWIND operations)
-    await neo4jService.query(
+    await neo4jService.write(
         `UNWIND $batch AS row
         MERGE (c:Course {name: row.name})
         ON CREATE SET c.url = row.url`,
         { batch: courses }
     );
-    console.log("✅ Courses Inserted!");
 
-    // Insert students
-    await neo4jService.query(
+    await neo4jService.write(
         `UNWIND $batch AS row
         MERGE (s:Student {id: row.id})
         ON CREATE SET s.name = row.name, s.email = row.email, s.phone = row.phone`,
         { batch: students }
     );
-    console.log("✅ Students Inserted!");
 
-    // Insert sales relationships
-    await neo4jService.query(
+    await neo4jService.write(
         `UNWIND $batch AS row
         MATCH (s:Student {id: row.studentId}), (c:Course {name: row.courseId})
         MERGE (s)-[p:PURCHASED]->(c)
@@ -67,10 +60,8 @@ export async function seedDatabase() {
         ON MATCH SET p.status = row.status, p.paymentMethod = row.paymentMethod, p.paymentDate = row.paymentDate, p.amount = row.amount`,
         { batch: salesRecords }
     );
-    console.log("✅ Sales Inserted!");
 
-    // Insert progress relationships
-    await neo4jService.query(
+    await neo4jService.write(
         `UNWIND $batch AS row
         MATCH (s:Student {id: row.studentId})-[:PURCHASED {status: "paid"}]->(c:Course {name: row.courseId})
         MERGE (s)-[p:PROGRESS]->(c)
@@ -78,8 +69,6 @@ export async function seedDatabase() {
         ON MATCH SET p.progress = row.progress`,
         { batch: progressRecords }
     );
-    console.log("✅ Progress Inserted!");
 
-    // Reset session to avoid transaction conflicts
     await neo4jService.close();
 }

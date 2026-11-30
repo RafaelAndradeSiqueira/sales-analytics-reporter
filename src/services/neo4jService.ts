@@ -1,3 +1,4 @@
+import neo4j from 'neo4j-driver';
 import { Neo4jGraph } from '@langchain/community/graphs/neo4j_graph';
 import { config } from '../config.ts';
 
@@ -10,7 +11,6 @@ export class Neo4jService {
       return this.graph;
     }
 
-    // Prevent multiple concurrent initializations
     if (this.initializing) {
       return this.initializing;
     }
@@ -31,8 +31,7 @@ export class Neo4jService {
     try {
       const graph = await this.getGraph();
       return await graph.getSchema();
-    } catch (error) {
-      console.error('❌ Error getting schema:', error);
+    } catch {
       return '';
     }
   }
@@ -40,49 +39,37 @@ export class Neo4jService {
   async validateQuery(query: string): Promise<boolean> {
     try {
       const graph = await this.getGraph();
-      await graph.query(`EXPLAIN ${query}`);
+      await graph.query(`EXPLAIN ${query}`, {}, neo4j.routing.READ);
       return true;
-    } catch (error) {
-      console.error('❌ Query validation failed:', error);
+    } catch {
       return false;
     }
   }
 
   async query<T = any>(cypherQuery: string, parameters?: any): Promise<T[]> {
-    try {
-      const graph = await this.getGraph();
-      const result = await graph.query(cypherQuery, parameters);
-      return result as T[];
-    } catch (error) {
-      console.error('❌ Error executing query:', error);
-      throw error;
-    }
+    const graph = await this.getGraph();
+    return await graph.query(cypherQuery, parameters, neo4j.routing.READ) as T[];
+  }
+
+  async write<T = any>(cypherQuery: string, parameters?: any): Promise<T[]> {
+    const graph = await this.getGraph();
+    return await graph.query(cypherQuery, parameters, neo4j.routing.WRITE) as T[];
   }
 
   async clearDatabase(): Promise<void> {
-    try {
-      const graph = await this.getGraph();
-      await graph.query('MATCH (n) DETACH DELETE n');
-      console.log('✅ Database cleared');
-    } catch (error) {
-      console.error('❌ Error clearing database:', error);
-      throw error;
-    }
+    await this.write('MATCH (n) DETACH DELETE n');
   }
 
   async close(): Promise<void> {
     try {
-      // Wait for any pending initialization
       if (this.initializing) {
         await this.initializing;
       }
 
       if (this.graph) {
         await this.graph.close();
-        this.graph = null;
       }
-    } catch (error) {
-      console.error('Error closing Neo4j connection:', error);
+    } finally {
       this.graph = null;
     }
   }
